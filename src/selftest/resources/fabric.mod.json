@@ -5,7 +5,7 @@
   "name": "SkyCrypt PV Self Test",
   "environment": "client",
   "entrypoints": {
-    "client": ["io.github.habanerotactic.skycryptpv.selftest.SelfTest", "io.github.habanerotactic.skycryptpv.selftest.MenuSelfTest", "io.github.habanerotactic.skycryptpv.selftest.FpsSelfTest"]
+    "client": ["io.github.habanerotactic.skycryptpv.selftest.SelfTest", "io.github.habanerotactic.skycryptpv.selftest.MenuSelfTest", "io.github.habanerotactic.skycryptpv.selftest.FpsSelfTest", "io.github.habanerotactic.skycryptpv.selftest.UserAgentSelfTest"]
   },
   "depends": {
     "skycrypt-pv": "*"

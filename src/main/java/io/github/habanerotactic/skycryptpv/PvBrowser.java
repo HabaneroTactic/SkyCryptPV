@@ -44,45 +44,10 @@ public final class PvBrowser {
 			.map(mod -> mod.getMetadata().getVersion().getFriendlyString().replaceAll("\\+.*", ""))
 			.orElse("1.0.0");
 
-	// mcef's default user agent gets blocked by cloudflare (500s on profile data), so use normal chrome's.
-	// matches the real OS, and SkyCryptPV/<version> on the end so skycrypt can tell it's the mod (they ok'd this)
-	private static final String USER_AGENT_OVERRIDE = userAgentOverride();
-
-	private static String userAgentOverride() {
-		String os, platform, hintPlatform, hintVersion, arch;
-		switch (Util.getPlatform()) {
-			case WINDOWS -> {
-				os = "Windows NT 10.0; Win64; x64";
-				platform = "Win32";
-				hintPlatform = "Windows";
-				hintVersion = "10.0.0";
-				arch = System.getProperty("os.arch", "").contains("aarch64") ? "arm" : "x86";
-			}
-			case LINUX -> {
-				os = "X11; Linux x86_64";
-				platform = "Linux x86_64";
-				hintPlatform = "Linux";
-				hintVersion = "";
-				arch = "x86";
-			}
-			default -> {
-				os = "Macintosh; Intel Mac OS X 10_15_7";
-				platform = "MacIntel";
-				hintPlatform = "macOS";
-				hintVersion = "15.0.0";
-				arch = "x86";
-			}
-		}
-		return """
-				{"userAgent": "Mozilla/5.0 (%s) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36 SkyCryptPV/%s",
-				 "acceptLanguage": "en-US,en",
-				 "platform": "%s",
-				 "userAgentMetadata": {
-				   "brands": [{"brand": "Chromium", "version": "146"}, {"brand": "Google Chrome", "version": "146"}, {"brand": "Not.A/Brand", "version": "99"}],
-				   "fullVersion": "146.0.7680.179", "platform": "%s", "platformVersion": "%s", "architecture": "%s", "model": "", "mobile": false}}
-				""".formatted(os, MOD_VERSION, platform, hintPlatform, hintVersion, arch);
-	}
-	// keep this open, the user agent override only lasts while it's alive
+	// mcef's default user agent gets blocked by cloudflare (500s on profile data), so use chromium's normal one
+	// with SkyCryptPV/<version> added so skycrypt can tell it's the mod (they ok'd this). set in MCEFApiImplMixin
+	public static final String USER_AGENT_PRODUCT = "Chrome/146.0.0.0 SkyCryptPV/" + MOD_VERSION;
+	// only for logging failed requests
 	@Nullable
 	private static CefDevToolsClient devTools;
 	private static volatile int autoRetries;
@@ -231,7 +196,7 @@ public final class PvBrowser {
 		}
 		CompletableFuture<MCEFApi> future = MCEFApi.initialize().getFuture();
 		try {
-			// start blank, the user agent has to be set before skycrypt's first request
+			// start blank so devtools is watching before skycrypt's first request
 			browser = future.join().createBrowser("about:blank", false);
 		} catch (RuntimeException e) {
 			Throwable cause = e.getCause() != null ? e.getCause() : e;
@@ -258,7 +223,6 @@ public final class PvBrowser {
 			try {
 				CefDevToolsClient client = b.getCefBrowser().getDevToolsClient();
 				if (client != null && !client.isClosed()) {
-					client.executeDevToolsMethod("Network.setUserAgentOverride", USER_AGENT_OVERRIDE).get(3, TimeUnit.SECONDS);
 					client.addEventListener((method, params) -> logFailedRequest(client, method, params));
 					client.executeDevToolsMethod("Network.enable").get(3, TimeUnit.SECONDS);
 					devTools = client;
@@ -266,7 +230,7 @@ public final class PvBrowser {
 				}
 			} catch (Exception e) {
 				if (attempt == 24) {
-					SkyCryptPV.LOGGER.warn("Couldn't set the browser identity; SkyCrypt may refuse to load profiles", e);
+					SkyCryptPV.LOGGER.warn("Couldn't watch for failed SkyCrypt requests", e);
 				}
 			}
 			try {
