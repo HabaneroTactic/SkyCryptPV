@@ -3,8 +3,8 @@ package io.github.habanerotactic.skycryptpv.selftest;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.blaze3d.textures.GpuTexture;
+import io.github.habanerotactic.skycryptpv.PvPage;
 import io.github.habanerotactic.skycryptpv.SkyCryptScreen;
-import net.dimaskama.mcef.api.MCEFBrowser;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
@@ -103,8 +103,8 @@ public class SelfTest implements ClientModInitializer {
 					fail(mc, "screen closed while loading");
 					return;
 				}
-				MCEFBrowser browser = screen.browser();
-				if (browser == null || browser.getTexture() == null || browser.getCefBrowser().isLoading()) {
+				PvPage browser = screen.browser();
+				if (browser == null || browser.texture() == null || browser.isLoading()) {
 					pageReadyAt = 0;
 					if (elapsed() > TIMEOUT) {
 						fail(mc, "page never finished loading");
@@ -113,12 +113,12 @@ public class SelfTest implements ClientModInitializer {
 				}
 				if (pageReadyAt == 0) {
 					pageReadyAt = Util.getMillis();
-					GpuTexture texture = browser.getTexture();
+					GpuTexture texture = browser.texture();
 					LOG.info("SELFTEST page loaded after {} ms: url={} texture={}x{} window={}x{} (fb {}x{}) guiScale={} zoomLevel={}",
-							elapsed(), browser.getCefBrowser().getURL(), texture.getWidth(0), texture.getHeight(0),
+							elapsed(), browser.getURL(), texture.getWidth(0), texture.getHeight(0),
 							mc.getWindow().getScreenWidth(), mc.getWindow().getScreenHeight(),
 							mc.getWindow().getWidth(), mc.getWindow().getHeight(),
-							mc.getWindow().getGuiScale(), browser.getCefBrowser().getZoomLevel());
+							mc.getWindow().getGuiScale(), browser.getZoomLevel());
 				}
 				// skycrypt fills in data after the load event
 				if (Util.getMillis() - pageReadyAt > SETTLE && stressTicks < ZOOM_STRESS * 20) {
@@ -191,8 +191,13 @@ public class SelfTest implements ClientModInitializer {
 				}
 			}
 			case 8 -> {
-				MCEFBrowser browser = screen.browser();
-				boolean loading = browser == null || browser.getCefBrowser().isLoading();
+				PvPage browser = screen.browser();
+				boolean loading = browser == null || browser.isLoading();
+				if (loading && elapsed() > 25_000) {
+					screenshot(mc, "stuck-loading");
+					LOG.info("SELFTEST {} is still loading after 25 s (probably an ad)", screen.currentUrl());
+					loading = false;
+				}
 				if (elapsed() > Math.max(12_000, SETTLE) && !loading) {
 					screenshot(mc, "other-player");
 					LOG.info("SELFTEST url after name box: {}", screen.currentUrl());

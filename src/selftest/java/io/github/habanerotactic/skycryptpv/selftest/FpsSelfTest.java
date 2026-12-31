@@ -76,7 +76,7 @@ public class FpsSelfTest implements ClientModInitializer {
 							: io.github.habanerotactic.skycryptpv.SkyCryptPV.statsUrl("HabaneroTactic", null));
 				}
 				if (mc.player != null && PvBrowser.get() != null && PvBrowser.pendingUrl() == null
-						&& loadedReal && !PvBrowser.get().getCefBrowser().isLoading() && elapsed() > 40_000) {
+						&& loadedReal && !PvBrowser.get().isLoading() && elapsed() > 40_000) {
 					next();
 				}
 			}

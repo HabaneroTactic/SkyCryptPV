@@ -4,8 +4,8 @@
   "compatibilityLevel": "JAVA_25",
   "client": [
     "AbstractContainerScreenAccessor",
-    "CefInitializerMixin",
-    "MCEFApiImplMixin"
+    "CefUtilMixin",
+    "MinecraftMixin"
   ],
   "injectors": {
     "defaultRequire": 1

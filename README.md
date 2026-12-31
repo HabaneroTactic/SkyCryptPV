@@ -21,9 +21,8 @@ Settings are in `/pv settings` or Mod Menu.
 
 ## Good to know
 
-- The first launch downloads Chromium (around 300 MB, only once).
+- This is the CurseForge version. It uses [Rinku](https://www.curseforge.com/minecraft/mc-mods/rinku) for the browser, which you need to install too. Rinku downloads Chromium the first time you launch the game (only once).
 - `/pv` takes over Skyblocker's `/pv`. If you want Skyblocker's back, change "/pv opens" in the settings and use `/skycrypt` instead.
-- On Apple Silicon Macs, stick with the launcher's default Java. Native ARM Java can crash when Chromium loads.
 - Backspace doesn't work in the website's own search box. Use the name box in the toolbar.
 
 ## Building
@@ -39,7 +38,7 @@ The jar ends up in `build/libs/`.
 ## Credits
 
 - [SkyCrypt](https://sky.shiiyu.moe) for the site itself. Support them on [Patreon](https://www.patreon.com/shiiyu).
-- [MCEF Modern](https://github.com/DimasKama/mcef-modern) by DimasKama for the embedded browser (bundled, LGPL-2.1).
+- [Rinku](https://github.com/Keksuccino/Rinku) by Keksuccino for the embedded browser (separate mod, LGPL-2.1).
 - Lunar Client's `/pv` and [NotEnoughUpdates](https://github.com/NotEnoughUpdates/NotEnoughUpdates)' profile viewer button for the ideas.
 
 All rights reserved. The code is public so you can see what it does, and you're welcome to build it yourself, but please don't re-upload it or release your own version without asking. Details in [LICENSE](LICENSE), and other projects' licenses are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

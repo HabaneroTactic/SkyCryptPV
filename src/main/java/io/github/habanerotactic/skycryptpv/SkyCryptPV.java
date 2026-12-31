@@ -17,7 +17,6 @@ public class SkyCryptPV implements ClientModInitializer {
 	public static final String SITE = "https://sky.shiiyu.moe";
 
 	private static boolean warmedUp;
-	private static int quietTicks;
 	// for the selftest
 	@Nullable
 	public static java.util.function.Predicate<String> openInterceptor;
@@ -30,17 +29,8 @@ public class SkyCryptPV implements ClientModInitializer {
 		ViewPlayerKey.register();
 		ChatNameClick.register();
 		PvBrowser.registerShutdown();
-		// once in a world, start chromium in the background with your own profile so the first /pv is fast
+		// once in a world, load your own profile in the background so the first /pv is fast
 		ClientTickEvents.END_CLIENT_TICK.register(mc -> {
-			// loading chromium on mac can corrupt memory if other threads are busy (crashed ~1 in 5 launches),
-			// so wait till the game's been idle for a few secs
-			if (!PvBrowser.isStarted()) {
-				quietTicks = mc.gui.overlay() == null ? quietTicks + 1 : 0;
-				if (quietTicks >= 60) {
-					PvBrowser.start();
-				}
-			}
-			PvBrowser.runMainThreadTasks();
 			PvBrowser.tick();
 			if (!warmedUp && PvConfig.keepWarm && mc.player != null && PvBrowser.isReady()) {
 				warmedUp = true;

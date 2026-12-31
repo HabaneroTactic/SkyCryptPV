@@ -5,7 +5,7 @@
   "name": "SkyCrypt PV",
   "description": "/pv opens SkyCrypt in-game, like Lunar's /pv. Powered by SkyCrypt. Unofficial, not affiliated with SkyCrypt or Hypixel.",
   "authors": ["HabaneroTactic"],
-  "contributors": ["SkyCrypt team (sky.shiiyu.moe)", "DimasKama (MCEF Modern)"],
+  "contributors": ["SkyCrypt team (sky.shiiyu.moe)", "Keksuccino (Rinku)"],
   "contact": {
     "homepage": "https://github.com/HabaneroTactic/SkyCryptPV",
     "sources": "https://github.com/HabaneroTactic/SkyCryptPV",
@@ -23,6 +23,6 @@
     "fabricloader": ">=${loader_version}",
     "minecraft": "~${minecraft_version}",
     "fabric-api": ">=${fabric_version}",
-    "mcef-modern": "*"
+    "rinku": ">=3.0.4"
   }
 }

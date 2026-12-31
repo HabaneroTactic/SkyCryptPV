@@ -101,7 +101,7 @@ public class MenuSelfTest implements ClientModInitializer {
 					Slot slot = ProfileMenuButton.buttonSlot(screen);
 					LOG.info("MENUTEST owner parsed={} buttonSlot={} prefetching={}",
 							ProfileMenuButton.profileOwner(screen.getTitle()), slot == null ? null : slot.index,
-							PvBrowser.get() == null ? null : PvBrowser.get().getCefBrowser().getURL());
+							PvBrowser.get() == null ? null : PvBrowser.get().getURL());
 					shot(mc, "profile-menu");
 					if (slot == null) {
 						fail(mc, "no slot for the SkyCrypt button");
@@ -129,7 +129,7 @@ public class MenuSelfTest implements ClientModInitializer {
 			}
 			case 4 -> {
 				if (mc.gui.screen() instanceof SkyCryptScreen screen) {
-					boolean painted = screen.browser() != null && screen.browser().getTexture() != null
+					boolean painted = screen.browser() != null && screen.browser().texture() != null
 							&& PvBrowser.pendingUrl() == null;
 					if (painted && elapsed() > 300) {
 						LOG.info("MENUTEST OK: viewer open {} ms after click, url={}", Util.getMillis() - clickedAt, screen.currentUrl());
@@ -179,10 +179,10 @@ public class MenuSelfTest implements ClientModInitializer {
 			}
 			case 7 -> {
 				if (mc.gui.screen() instanceof SkyCryptScreen screen && screen.browser() != null
-						&& screen.browser().getTexture() != null && PvBrowser.pendingUrl() == null
+						&& screen.browser().texture() != null && PvBrowser.pendingUrl() == null
 						&& Util.getMillis() - clickedAt > 300 && PvBrowser.millisSinceLastPaint() < 500) {
 					LOG.info("MENUTEST OK: reopen showed the page {} ms after /pv (loading={})",
-							Util.getMillis() - clickedAt, screen.browser().getCefBrowser().isLoading());
+							Util.getMillis() - clickedAt, screen.browser().isLoading());
 					next();
 				} else if (elapsed() > 5000) {
 					fail(mc, "reopen after throttling: page did not paint again (stuck)");

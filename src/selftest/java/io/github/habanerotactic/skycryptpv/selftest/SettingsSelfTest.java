@@ -270,7 +270,7 @@ public class SettingsSelfTest implements ClientModInitializer {
 			throw new IllegalStateException("page didn't load");
 		}
 		return mc.gui.screen() instanceof SkyCryptScreen screen && screen.browser() != null && PvBrowser.pendingUrl() == null
-				&& !screen.browser().getCefBrowser().isLoading() && System.currentTimeMillis() - since > 4000;
+				&& System.currentTimeMillis() - since > (screen.browser().isLoading() ? 20_000 : 4000); // ads can hang forever
 	}
 
 	private void flips(Minecraft mc, String name, double first, double second, Supplier<Boolean> value) {

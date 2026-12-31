@@ -8,8 +8,7 @@ import io.github.habanerotactic.skycryptpv.ui.UiEase;
 import io.github.habanerotactic.skycryptpv.ui.UiTips;
 import io.github.habanerotactic.skycryptpv.ui.UiWidgets;
 import io.github.habanerotactic.skycryptpv.ui.UiWindow;
-import net.dimaskama.mcef.api.MCEFApi;
-import net.dimaskama.mcef.api.MCEFBrowser;
+import de.keksuccino.rinku.binarydownload.RinkuDownloadListener;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
@@ -19,8 +18,6 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Util;
-import org.cef.browser.CefBrowser;
-import org.cef.browser.SkyCryptPvCef;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
@@ -43,7 +40,7 @@ public class SkyCryptScreen extends Screen {
 	private static final long PAINT_WATCHDOG_MS = 2000;
 
 	@Nullable
-	private MCEFBrowser browser;
+	private PvPage browser;
 	@Nullable
 	private String error;
 	private String url;
@@ -85,7 +82,7 @@ public class SkyCryptScreen extends Screen {
 	}
 
 	@Nullable
-	public MCEFBrowser browser() {
+	public PvPage browser() {
 		return browser;
 	}
 
@@ -216,10 +213,12 @@ public class SkyCryptScreen extends Screen {
 	}
 
 	private void createBrowserIfReady() {
-		if (browser != null || error != null || !PvBrowser.isReady()) {
+		if (browser != null || error != null) {
 			return;
 		}
-		browser = PvBrowser.open(url);
+		if (PvBrowser.isReady()) {
+			browser = PvBrowser.open(url);
+		}
 		error = PvBrowser.error();
 		if (browser != null) {
 			resizeBrowser();
@@ -235,7 +234,7 @@ public class SkyCryptScreen extends Screen {
 		}
 	}
 
-	private void withBrowser(Consumer<MCEFBrowser> action) {
+	private void withBrowser(Consumer<PvPage> action) {
 		if (browser != null) {
 			PvBrowser.call(action);
 		}
@@ -249,7 +248,6 @@ public class SkyCryptScreen extends Screen {
 			forwardButton.active = false;
 			return;
 		}
-		CefBrowser cef = browser.getCefBrowser();
 
 		// re-zooming re-lays out the whole page, so only do it once the user stops clicking +/-
 		// or if chromium reset it (new pages start at 100%)
@@ -261,14 +259,14 @@ public class SkyCryptScreen extends Screen {
 			}
 		} else if (++zoomCheckTicks >= 10) {
 			zoomCheckTicks = 0;
-			if (Math.abs(cef.getZoomLevel() - PvBrowser.targetZoomLevel()) > 0.01) {
+			if (Math.abs(browser.getZoomLevel() - PvBrowser.targetZoomLevel()) > 0.01) {
 				PvBrowser.applyZoom();
 			}
 		}
 
-		backButton.active = cef.canGoBack();
-		forwardButton.active = cef.canGoForward();
-		String pageUrl = cef.getURL();
+		backButton.active = browser.canGoBack();
+		forwardButton.active = browser.canGoForward();
+		String pageUrl = browser.getURL();
 		if (pageUrl != null && !pageUrl.isEmpty()) {
 			currentUrl = pageUrl;
 		}
@@ -287,7 +285,7 @@ public class SkyCryptScreen extends Screen {
 				SkyCryptPV.LOGGER.info("Browser hasn't painted for a while; still nudging it");
 			}
 			resizeBrowser();
-			withBrowser(b -> SkyCryptPvCef.invalidate(b.getCefBrowser()));
+			withBrowser(b -> b.repaint());
 		}
 	}
 
@@ -304,27 +302,27 @@ public class SkyCryptScreen extends Screen {
 	}
 
 	private void goBack() {
-		if (browser != null && browser.getCefBrowser().canGoBack()) {
-			withBrowser(b -> b.getCefBrowser().goBack());
+		if (browser != null && browser.canGoBack()) {
+			withBrowser(b -> b.goBack());
 		}
 	}
 
 	private void goForward() {
-		if (browser != null && browser.getCefBrowser().canGoForward()) {
-			withBrowser(b -> b.getCefBrowser().goForward());
+		if (browser != null && browser.canGoForward()) {
+			withBrowser(b -> b.goForward());
 		}
 	}
 
 	private void reload() {
-		withBrowser(b -> b.getCefBrowser().reload());
+		withBrowser(b -> b.reload());
 	}
 
 	// chromium's built-in find
 	private void runFind(String text, boolean forward, boolean findNext) {
 		if (text.isBlank()) {
-			withBrowser(b -> b.getCefBrowser().stopFinding(true));
+			withBrowser(b -> b.stopFinding(true));
 		} else {
-			withBrowser(b -> b.getCefBrowser().find(text, forward, false, findNext));
+			withBrowser(b -> b.find(text, forward, false, findNext));
 		}
 	}
 
@@ -342,7 +340,7 @@ public class SkyCryptScreen extends Screen {
 	private void closeFind() {
 		finding = false;
 		findBox.setVisible(false);
-		withBrowser(b -> b.getCefBrowser().stopFinding(true));
+		withBrowser(b -> b.stopFinding(true));
 		focusBrowser();
 	}
 
@@ -406,7 +404,7 @@ public class SkyCryptScreen extends Screen {
 		}
 		// until chromium switches page, the texture still shows the old one
 		boolean switching = PvBrowser.pendingUrl() != null;
-		GpuTextureView page = browser != null && !switching ? browser.getTextureView() : null;
+		GpuTextureView page = browser != null && !switching ? browser.textureView() : null;
 		if (page != null) {
 			if (roundedCorners()) {
 				blitRounded(graphics, page);
@@ -434,7 +432,7 @@ public class SkyCryptScreen extends Screen {
 		graphics.pose().popMatrix();
 
 		if (browser != null && isOverPage(mouseX, mouseY) && !isOverOurs(mouseX, mouseY)) {
-			graphics.requestCursor(browser.getCursorType());
+			graphics.requestCursor(browser.cursor());
 		}
 	}
 
@@ -525,24 +523,16 @@ public class SkyCryptScreen extends Screen {
 			drawStatus(graphics, "The browser didn't start", Ui.RED, error, "The profile still opens in your normal browser");
 			return;
 		}
-		MCEFApi.Initialization init = MCEFApi.initialize();
 		String message;
 		String detail = null;
 		if (browser != null) {
 			String player = playerFromUrl(PvBrowser.pendingUrl() != null ? PvBrowser.pendingUrl() : currentUrl);
 			message = player.isEmpty() ? "Loading SkyCrypt..." : "Loading " + player + "...";
+		} else if (RinkuDownloadListener.INSTANCE.isDone()) {
+			message = "Starting Chromium...";
 		} else {
-			float percent = init.getPercentage();
-			String progress = percent >= 0 ? String.format(" %.0f%%", percent) : "";
-			message = switch (init.getStage()) {
-				case DOWNLOADING -> "Downloading Chromium" + progress;
-				case EXTRACTING -> "Extracting Chromium" + progress;
-				case INSTALL, INITIALIZING, NOT_STARTED, DONE -> "Starting Chromium...";
-			};
-			if (init.getStage() == MCEFApi.Initialization.Stage.DOWNLOADING
-					|| init.getStage() == MCEFApi.Initialization.Stage.EXTRACTING) {
-				detail = "One-time setup (about 150 MB), only on the first launch.";
-			}
+			message = "Downloading Chromium...";
+			detail = "Only on the first launch";
 		}
 		drawStatus(graphics, message, Ui.TEXT, detail);
 	}
@@ -628,7 +618,7 @@ public class SkyCryptScreen extends Screen {
 				case GLFW.GLFW_MOUSE_BUTTON_5 -> goForward();
 				default -> {
 					MouseButtonEvent pageEvent = toPage(event);
-					withBrowser(b -> b.onMouseClicked(pageEvent, doubled));
+					withBrowser(b -> b.mousePressed(pageEvent));
 				}
 			}
 			return true;
@@ -648,7 +638,7 @@ public class SkyCryptScreen extends Screen {
 	@Override
 	public boolean mouseReleased(MouseButtonEvent event) {
 		MouseButtonEvent pageEvent = toPage(event);
-		withBrowser(b -> b.onMouseReleased(pageEvent));
+		withBrowser(b -> b.mouseReleased(pageEvent));
 		return super.mouseReleased(event);
 	}
 
@@ -656,7 +646,7 @@ public class SkyCryptScreen extends Screen {
 	public void mouseMoved(double x, double y) {
 		int pageX = pageX(x);
 		int pageY = pageY(y);
-		withBrowser(b -> b.onMouseMoved(pageX, pageY));
+		withBrowser(b -> b.sendMouseMove(pageX, pageY));
 		super.mouseMoved(x, y);
 	}
 
@@ -675,7 +665,7 @@ public class SkyCryptScreen extends Screen {
 		scrollRemainder -= pixels;
 		int pageX = pageX(x);
 		int pageY = pageY(y);
-		withBrowser(b -> SkyCryptPvCef.scroll(b.getCefBrowser(), pageX, pageY, pixels));
+		withBrowser(b -> b.scroll(pageX, pageY, pixels));
 		return true;
 	}
 
@@ -723,14 +713,14 @@ public class SkyCryptScreen extends Screen {
 				}
 				default -> {
 					if (browserFocused) {
-						withBrowser(b -> b.onKeyPressed(event));
+						withBrowser(b -> b.keyPressed(event));
 					}
 				}
 			}
 			return true;
 		}
 		if (browserFocused && browser != null) {
-			withBrowser(b -> b.onKeyPressed(event));
+			withBrowser(b -> b.keyPressed(event));
 			return true;
 		}
 		return super.keyPressed(event);
@@ -739,7 +729,7 @@ public class SkyCryptScreen extends Screen {
 	@Override
 	public boolean keyReleased(KeyEvent event) {
 		if (browserFocused && browser != null) {
-			withBrowser(b -> b.onKeyReleased(event));
+			withBrowser(b -> b.keyReleased(event));
 			return true;
 		}
 		return super.keyReleased(event);
@@ -748,7 +738,7 @@ public class SkyCryptScreen extends Screen {
 	@Override
 	public boolean charTyped(CharacterEvent event) {
 		if (browserFocused && browser != null && !nameBox.isFocused()) {
-			withBrowser(b -> b.onCharTyped(event));
+			withBrowser(b -> b.charTyped(event));
 			return true;
 		}
 		return super.charTyped(event);
