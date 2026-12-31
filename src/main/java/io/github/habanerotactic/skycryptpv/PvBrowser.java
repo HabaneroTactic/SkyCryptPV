@@ -18,9 +18,13 @@ import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.Locale;
+import java.util.Queue;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
@@ -34,6 +38,9 @@ public final class PvBrowser {
 		thread.setDaemon(true);
 		return thread;
 	});
+
+	public static final boolean IS_MAC = Util.getPlatform() == Util.OS.OSX;
+	private static final Queue<FutureTask<?>> MAIN_THREAD = new ConcurrentLinkedQueue<>();
 
 	@Nullable
 	private static MCEFBrowser browser;
@@ -68,6 +75,7 @@ public final class PvBrowser {
 		Identifier early = Identifier.fromNamespaceAndPath(SkyCryptPV.MOD_ID, "close_browser");
 		ClientLifecycleEvents.CLIENT_STOPPING.addPhaseOrdering(early, Event.DEFAULT_PHASE);
 		ClientLifecycleEvents.CLIENT_STOPPING.register(early, mc -> {
+			finishStarting();
 			if (browser != null) {
 				browser.close();
 				browser = null;
@@ -96,6 +104,49 @@ public final class PvBrowser {
 				}
 			}
 		});
+	}
+
+	// mcef waits for chromium to finish starting before it quits, but on mac chromium needs the main thread to
+	// start. so if you quit in the first few seconds they waited on each other forever
+	private static void finishStarting() {
+		if (!started) {
+			return;
+		}
+		MCEFApi.Initialization init = MCEFApi.initialize();
+		long deadline = Util.getMillis() + 20_000;
+		while (!init.getFuture().isDone() && init.getStage() != MCEFApi.Initialization.Stage.DOWNLOADING && Util.getMillis() < deadline) {
+			runMainThreadTasks();
+			GLFW.glfwPollEvents();
+			try {
+				Thread.sleep(5);
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+				return;
+			}
+		}
+	}
+
+	// not Minecraft.execute because that doesn't run anymore once the game's quitting, and finishStarting needs it to
+	public static <T> T onMainThread(String name, Callable<T> action) {
+		FutureTask<T> task = new FutureTask<>(() -> {
+			long start = Util.getMillis();
+			T result = action.call();
+			SkyCryptPV.LOGGER.info("Loaded {} in {} ms", name, Util.getMillis() - start);
+			return result;
+		});
+		MAIN_THREAD.add(task);
+		try {
+			return task.get();
+		} catch (Exception e) {
+			throw new RuntimeException("Couldn't load " + name, e);
+		}
+	}
+
+	public static void runMainThreadTasks() {
+		FutureTask<?> task;
+		while ((task = MAIN_THREAD.poll()) != null) {
+			task.run();
+		}
 	}
 
 	public static void start() {

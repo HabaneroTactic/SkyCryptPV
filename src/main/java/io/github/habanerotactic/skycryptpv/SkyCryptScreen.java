@@ -3,14 +3,16 @@ package io.github.habanerotactic.skycryptpv;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.textures.FilterMode;
 import com.mojang.blaze3d.textures.GpuTextureView;
+import io.github.habanerotactic.skycryptpv.ui.Ui;
+import io.github.habanerotactic.skycryptpv.ui.UiEase;
+import io.github.habanerotactic.skycryptpv.ui.UiTips;
+import io.github.habanerotactic.skycryptpv.ui.UiWidgets;
+import io.github.habanerotactic.skycryptpv.ui.UiWindow;
 import net.dimaskama.mcef.api.MCEFApi;
 import net.dimaskama.mcef.api.MCEFBrowser;
-import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
@@ -29,13 +31,11 @@ import java.util.function.Consumer;
 // the viewer. page renders at the real window resolution so text stays sharp
 public class SkyCryptScreen extends Screen {
 
-	public static final int BAR = 22;
+	// in toolbar units
+	private static final int BAR = 36;
 	private static final int CORNER_RADIUS = 6;
-	private static final int BAR_COLOR = 0xFF1E1E22;
 	private static final int BAR_BORDER = 0xFF34343A;
 	private static final int BACKGROUND = 0xFF141416;
-	private static final int TEXT = 0xFFE0E0E0;
-	private static final int TEXT_DIM = 0xFF8A8A92;
 	// wheel notch = 1, trackpads send small fractions
 	private static final double WHEEL_PX = 100.0;
 	private static final double TRACKPAD_PX = 10.0;
@@ -48,17 +48,20 @@ public class SkyCryptScreen extends Screen {
 	private String error;
 	private String url;
 	private String currentUrl;
+	private final UiTips tips = new UiTips();
+	private final UiEase opening = new UiEase(60, 1);
+	private UiWindow bar;
 	private EditBox nameBox;
-	private Button backButton;
-	private Button forwardButton;
-	private Button favouriteButton;
+	private UiWidgets.IconButton backButton;
+	private UiWidgets.IconButton forwardButton;
+	private UiWidgets.IconButton favouriteButton;
+	private UiWidgets.IconButton closeButton;
 	private EditBox findBox;
 	private boolean finding;
 	private int zoomLabelX;
 	private int brandLeft, brandRight;
-	private static final Component POWERED_BY = Component.literal("Powered by ")
-			.append(Component.literal("SkyCrypt").withColor(0xFF22C55E));
 	private int pageLeft, pageTop, pageWidth, pageHeight;
+	private int barTop;
 	private boolean browserFocused = true;
 	private long zoomChangedAt = -1;
 	private int zoomCheckTicks;
@@ -102,66 +105,68 @@ public class SkyCryptScreen extends Screen {
 		pageWidth = rect[2];
 		pageHeight = rect[3];
 
-		// simple mode: toolbar widgets still exist for shortcuts, just hidden
-		int x = 2;
-		backButton = toolbar(iconButton("←", "Back", x, b -> goBack()));
-		x += 21;
-		forwardButton = toolbar(iconButton("→", "Forward", x, b -> goForward()));
-		x += 21;
-		toolbar(iconButton("⟳", "Reload", x, b -> reload()));
-		x += 25;
+		Ui.forgetText();
+		tips.clear();
+		int barWidth = PvConfig.simpleMode ? width : pageWidth;
+		float scale = barScale(barWidth);
+		bar = new UiWindow((int) (barWidth * Ui.guiScale() / scale), BAR);
+		bar.scale = scale;
+		if (!PvConfig.simpleMode) {
+			barTop = pageTop - barHeight(barWidth);
+			bar.x = pageLeft;
+			bar.y = barTop;
+		}
+		Ui.measureAt(scale);
 
-		int right = width - 2;
-		right -= 20;
+		// simple mode: toolbar widgets still exist for shortcuts, just hidden
+		backButton = toolbar(icon(4, "back", "Back", this::goBack));
+		forwardButton = toolbar(icon(36, "forward", "Forward", this::goForward));
+		toolbar(icon(68, "reload", "Reload", this::reload));
+		int x = 104;
+
+		int right = bar.width - 32;
 		if (PvConfig.simpleMode) {
 			// just a small x on the corner
-			int closeY = pageTop >= 16 ? pageTop - 15 : pageTop + 1;
-			int closeX = pageTop >= 16 ? pageLeft + pageWidth - 14 : pageLeft + pageWidth - 15;
-			addRenderableWidget(Button.builder(Component.literal("✕"), b -> onClose())
-					.bounds(closeX, closeY, 14, 14)
-					.tooltip(Tooltip.create(Component.literal("Close (Esc)")))
-					.build());
+			UiWindow corner = new UiWindow(22, 22);
+			corner.scale = scale;
+			float size = 22 * corner.perUnit();
+			corner.x = pageLeft + pageWidth - size;
+			corner.y = pageTop >= size + 2 ? pageTop - size - 2 : pageTop + 1;
+			closeButton = new UiWidgets.IconButton(corner, 0, 0, 22, "close", "Close", this::onClose);
 		} else {
-			addRenderableWidget(iconButton("✕", "Close (Esc)", right, b -> onClose()));
+			closeButton = icon(right, "close", "Close", this::onClose);
 		}
-		Component openLabel = Component.literal("Browser ↗");
-		int openWidth = font.width(openLabel) + 10;
-		right -= openWidth + 4;
-		toolbar(Button.builder(openLabel, b -> Util.getPlatform().openUri(currentUrl))
-				.bounds(right, 1, openWidth, 20)
-				.tooltip(Tooltip.create(Component.literal("Open this page in your normal web browser")))
-				.build());
-		right -= 21 + 4;
-		toolbar(iconButton("+", "Zoom in (Ctrl/Cmd +)", right, b -> changeZoom(0.1)));
-		right -= 32;
-		zoomLabelX = right + 16;
-		right -= 21;
-		toolbar(iconButton("−", "Zoom out (Ctrl/Cmd -)", right, b -> changeZoom(-0.1)));
-
-		right -= 25;
-		favouriteButton = toolbar(Button.builder(Component.literal("☆"), b -> toggleFavourite())
-				.bounds(right, 1, 20, 20)
-				.build());
+		addRenderableWidget(closeButton);
+		tips.put(closeButton, "Close (Esc)");
+		int browserWidth = Ui.even(Ui.width(Ui.Face.BODY, "Browser")) + 22;
+		right -= browserWidth + 6;
+		var openButton = toolbar(new UiWidgets.TextButton(bar, right, 3, browserWidth, 28, "Browser", Ui.Face.BODY, false,
+				() -> Util.getPlatform().openUri(currentUrl)));
+		tips.put(openButton, "Open this page in your normal web browser");
+		right -= 34;
+		tips.put(toolbar(icon(right, "plus", "Zoom in", () -> changeZoom(0.1))), "Zoom in (Ctrl/Cmd +)");
+		right -= 48;
+		zoomLabelX = right + 24;
+		right -= 28;
+		tips.put(toolbar(icon(right, "minus", "Zoom out", () -> changeZoom(-0.1))), "Zoom out (Ctrl/Cmd -)");
+		right -= 34;
+		favouriteButton = toolbar(icon(right, "star_empty", "Favourite", this::toggleFavourite));
 		updateFavouriteButton();
 
-		int goWidth = 24;
-		int boxWidth = Math.max(50, Math.min(140, right - 4 - goWidth - 2 - x));
+		int goWidth = 38;
+		int boxWidth = Math.clamp((right - 8 - goWidth - 4 - x) / 2 * 2, 60, 190);
 		String previous = nameBox != null ? nameBox.getValue() : playerFromUrl(currentUrl);
-		nameBox = new EditBox(font, x, 2, boxWidth, 18, Component.literal("Player"));
-		nameBox.setMaxLength(48);
-		nameBox.setHint(Component.literal("Player [profile]").withStyle(ChatFormatting.DARK_GRAY));
-		nameBox.setValue(previous);
-		toolbar(nameBox);
-		toolbar(Button.builder(Component.literal("Go"), b -> submitName())
-				.bounds(x + boxWidth + 2, 1, goWidth, 20)
-				.build());
-		brandLeft = x + boxWidth + 2 + goWidth + 6;
-		brandRight = right - 6;
+		nameBox = toolbar(new UiWidgets.TextField(bar, x + boxWidth, 17, boxWidth, "Player", previous, "Player [profile]", 48));
+		toolbar(new UiWidgets.TextButton(bar, x + boxWidth + 4, 3, goWidth, 28, "Go", Ui.Face.BODY, true, this::submitName));
+		brandLeft = x + boxWidth + 4 + goWidth + 8;
+		brandRight = right - 8;
 
+		UiWindow find = new UiWindow(240, 40);
+		find.scale = scale;
+		find.x = pageLeft + pageWidth - 240 * find.perUnit() - 6;
+		find.y = pageTop + 2;
 		String previousFind = findBox != null ? findBox.getValue() : "";
-		findBox = new EditBox(font, pageLeft + pageWidth - 156, pageTop + 4, 150, 16, Component.literal("Find"));
-		findBox.setHint(Component.literal("Find on page… (Enter = next)").withStyle(ChatFormatting.DARK_GRAY));
-		findBox.setValue(previousFind);
+		findBox = new UiWidgets.TextField(find, 236, 18, 232, "Find", previousFind, "Find on page (Enter = next)", 100);
 		findBox.setResponder(text -> runFind(text, true, false));
 		findBox.setVisible(finding);
 		addRenderableWidget(findBox);
@@ -174,19 +179,35 @@ public class SkyCryptScreen extends Screen {
 		return PvConfig.simpleMode ? widget : addRenderableWidget(widget);
 	}
 
+	// the toolbar sits on top of the page and they shrink together
 	public static int[] pageRect(int screenWidth, int screenHeight) {
-		int top = PvConfig.simpleMode ? 0 : BAR;
 		double size = PvConfig.panelSize / 100.0;
 		int w = Math.max(1, (int) Math.round(screenWidth * size));
-		int h = Math.max(1, (int) Math.round((screenHeight - top) * size));
-		return new int[]{(screenWidth - w) / 2, top + (screenHeight - top - h) / 2, w, h};
+		int h = Math.max(1, (int) Math.round(screenHeight * size));
+		int bar = barHeight(w);
+		return new int[]{(screenWidth - w) / 2, (screenHeight - h) / 2 + bar, w, Math.max(1, h - bar)};
 	}
 
-	private static Button iconButton(String icon, String tooltip, int x, Button.OnPress onPress) {
-		return Button.builder(Component.literal(icon), onPress)
-				.bounds(x, 1, 20, 20)
-				.tooltip(Tooltip.create(Component.literal(tooltip)))
-				.build();
+	private UiWidgets.IconButton icon(int x, String icon, String name, Runnable press) {
+		UiWidgets.IconButton button = new UiWidgets.IconButton(bar, x, 3, 28, icon, name, press);
+		tips.put(button, name);
+		return button;
+	}
+
+	// real pixels per toolbar unit. shrinks if it's too narrow to fit everything
+	private static float barScale(int barWidth) {
+		float gui = Ui.guiScale();
+		float room = barWidth * gui / 480;
+		float scale = Ui.snap(gui * 0.75F);
+		while (scale > room && scale > 1) {
+			scale = Ui.step(scale, -1);
+		}
+		return Math.min(scale, room);
+	}
+
+	// in gui pixels
+	private static int barHeight(int barWidth) {
+		return PvConfig.simpleMode ? 0 : (int) Math.ceil(BAR * barScale(barWidth) / Ui.guiScale());
 	}
 
 	@Override
@@ -339,12 +360,10 @@ public class SkyCryptScreen extends Screen {
 		}
 		String player = playerFromUrl(currentUrl);
 		boolean starred = !player.isEmpty() && PvConfig.isFavourite(player);
-		favouriteButton.setMessage(starred
-				? Component.literal("★").withStyle(ChatFormatting.GOLD)
-				: Component.literal("☆"));
-		favouriteButton.setTooltip(Tooltip.create(Component.literal(starred
+		favouriteButton.setIcon(starred ? "star" : "star_empty", starred ? Ui.YELLOW : Ui.TEXT);
+		tips.put(favouriteButton, starred
 				? "Remove " + player + " from favourites"
-				: "Add " + player + " to favourites (suggested first by /pv)")));
+				: "Add " + player + " to favourites (suggested first by /pv)");
 	}
 
 	private void submitName() {
@@ -375,14 +394,16 @@ public class SkyCryptScreen extends Screen {
 		} else {
 			// panel mode: dim the game instead of hiding it
 			graphics.fill(0, 0, width, height, 0x70000000);
-			if (!roundedCorners()) {
-				graphics.fill(pageLeft - 1, pageTop - 1, pageLeft + pageWidth + 1, pageTop + pageHeight + 1, BAR_BORDER);
-			}
 		}
 	}
 
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+		Ui.pushScreen(graphics, opening.to(0));
+		if (PvConfig.panelSize < 100 && minecraft.level != null && !roundedCorners()) {
+			int top = PvConfig.simpleMode ? pageTop : barTop;
+			graphics.fill(pageLeft - 1, top - 1, pageLeft + pageWidth + 1, pageTop + pageHeight + 1, BAR_BORDER);
+		}
 		// until chromium switches page, the texture still shows the old one
 		boolean switching = PvBrowser.pendingUrl() != null;
 		GpuTextureView page = browser != null && !switching ? browser.getTextureView() : null;
@@ -394,42 +415,80 @@ public class SkyCryptScreen extends Screen {
 						pageLeft, pageTop, pageLeft + pageWidth, pageTop + pageHeight, 0.0F, 1.0F, 0.0F, 1.0F);
 			}
 		} else {
+			if (!PvConfig.simpleMode) {
+				fillRounded(graphics, pageTop, pageTop + pageHeight, false, BACKGROUND);
+			}
 			drawStatus(graphics);
 		}
 
 		if (!PvConfig.simpleMode) {
-			graphics.fill(0, 0, width, BAR - 1, BAR_COLOR);
-			graphics.fill(0, BAR - 1, width, BAR, BAR_BORDER);
+			fillRounded(graphics, barTop, pageTop, true, Ui.PANEL);
+			bar.begin(graphics);
+			Ui.fill(0, BAR - 2, bar.width, 2, Ui.EDGE);
+			Ui.textCentre(Ui.Face.BODY, Math.round(PvConfig.zoom * 100) + "%", zoomLabelX, 21, Ui.DIM);
+			Ui.end();
 		}
 		super.extractRenderState(graphics, mouseX, mouseY, partialTick);
-		if (!PvConfig.simpleMode) {
-			graphics.centeredText(font, Math.round(PvConfig.zoom * 100) + "%", zoomLabelX, 7, TEXT_DIM);
-		}
 		drawPoweredBy(graphics);
+		tips.draw(graphics, bar, bar.width, (int) bar.unitY(height), mouseX, mouseY);
+		graphics.pose().popMatrix();
 
-		if (browser != null && isOverPage(mouseX, mouseY)) {
+		if (browser != null && isOverPage(mouseX, mouseY) && !isOverOurs(mouseX, mouseY)) {
 			graphics.requestCursor(browser.getCursorType());
 		}
 	}
 
 	// "Powered by SkyCrypt" (skycrypt asked for this). in the toolbar if there's room, otherwise under the panel
 	private void drawPoweredBy(GuiGraphicsExtractor graphics) {
-		int w = font.width(POWERED_BY);
+		bar.begin(graphics);
+		int by = Ui.width(Ui.Face.BODY, "Powered by ");
+		int w = Ui.even(by + Ui.width(Ui.Face.BODY, "SkyCrypt"));
+		int x;
+		int y;
 		if (!PvConfig.simpleMode && brandRight - brandLeft >= w) {
-			graphics.text(font, POWERED_BY, (brandLeft + brandRight - w) / 2, 7, TEXT_DIM);
-			return;
+			x = (brandLeft + brandRight - w) / 2;
+			y = 21;
+		} else {
+			int bottom = (int) bar.unitY(pageTop + pageHeight);
+			x = (int) bar.unitX(pageLeft + pageWidth) - w - 8;
+			y = bottom + 17;
+			if (y + 6 > bar.unitY(height)) {
+				y = bottom - 10;
+				Ui.round(x - 8, y - 15, w + 16, 22, 6, 0xD0101418);
+			}
 		}
-		int x = pageLeft + pageWidth - w - 4;
-		int y = pageTop + pageHeight + 3;
-		if (y + 9 > height) {
-			y = pageTop + pageHeight - 12;
-			graphics.fill(x - 3, y - 2, x + w + 3, y + 10, 0xB0101014);
-		}
-		graphics.text(font, POWERED_BY, x, y, TEXT_DIM);
+		Ui.text("Powered by ", x, y, Ui.DIM);
+		Ui.text("SkyCrypt", x + by, y, 0xFF22C55E);
+		Ui.end();
 	}
 
 	private static boolean roundedCorners() {
 		return PvConfig.roundedCorners && PvConfig.panelSize < 100;
+	}
+
+	// same corners as the page, for the toolbar (top ones) and the empty page (bottom ones)
+	private void fillRounded(GuiGraphicsExtractor graphics, int top, int bottom, boolean roundTop, int colour) {
+		int s = scale();
+		int x0 = pageLeft * s;
+		int x1 = (pageLeft + pageWidth) * s;
+		int y0 = top * s;
+		int y1 = bottom * s;
+		int r = roundedCorners() ? Math.min(CORNER_RADIUS * s, y1 - y0) : 0;
+		graphics.pose().pushMatrix();
+		graphics.pose().scale(1.0F / s, 1.0F / s);
+		graphics.fill(x0, roundTop ? y0 + r : y0, x1, roundTop ? y1 : y1 - r, colour);
+		for (int i = 0; i < r; i++) {
+			int inset = inset(r, i);
+			int y = roundTop ? y0 + i : y1 - 1 - i;
+			graphics.fill(x0 + inset, y, x1 - inset, y + 1, colour);
+		}
+		graphics.pose().popMatrix();
+	}
+
+	// how far in a rounded corner starts, i rows from the edge
+	private static int inset(int r, int i) {
+		double dy = r - i - 0.5;
+		return (int) Math.round(r - Math.sqrt(r * r - dy * dy));
 	}
 
 	// rounded corners: middle in one go, edge rows as 1px strips, in real pixels so the curve is smooth
@@ -441,16 +500,19 @@ public class SkyCryptScreen extends Screen {
 		int w = pageWidth * s;
 		int h = pageHeight * s;
 		int r = Math.min(CORNER_RADIUS * s, Math.min(w, h) / 2);
+		// the top is square when the toolbar's on it
+		int rt = PvConfig.simpleMode ? r : 0;
 		graphics.pose().pushMatrix();
 		graphics.pose().scale(1.0F / s, 1.0F / s);
-		graphics.blit(page, sampler, x0, y0 + r, x0 + w, y0 + h - r, 0.0F, 1.0F, (float) r / h, (float) (h - r) / h);
+		graphics.blit(page, sampler, x0, y0 + rt, x0 + w, y0 + h - r, 0.0F, 1.0F, (float) rt / h, (float) (h - r) / h);
 		for (int i = 0; i < r; i++) {
-			double dy = r - i - 0.5;
-			int inset = (int) Math.round(r - Math.sqrt(r * r - dy * dy));
+			int inset = inset(r, i);
 			float u0 = (float) inset / w;
 			float u1 = (float) (w - inset) / w;
-			graphics.blit(page, sampler, x0 + inset, y0 + i, x0 + w - inset, y0 + i + 1,
-					u0, u1, (float) i / h, (float) (i + 1) / h);
+			if (i < rt) {
+				graphics.blit(page, sampler, x0 + inset, y0 + i, x0 + w - inset, y0 + i + 1,
+						u0, u1, (float) i / h, (float) (i + 1) / h);
+			}
 			int bottom = h - 1 - i;
 			graphics.blit(page, sampler, x0 + inset, y0 + bottom, x0 + w - inset, y0 + bottom + 1,
 					u0, u1, (float) bottom / h, (float) (bottom + 1) / h);
@@ -459,11 +521,8 @@ public class SkyCryptScreen extends Screen {
 	}
 
 	private void drawStatus(GuiGraphicsExtractor graphics) {
-		int centerY = pageTop + pageHeight / 2;
 		if (error != null) {
-			graphics.centeredText(font, "The embedded browser failed to start.", pageLeft + pageWidth / 2, centerY - 16, 0xFFFF6B6B);
-			graphics.centeredText(font, error, pageLeft + pageWidth / 2, centerY - 4, TEXT_DIM);
-			graphics.centeredText(font, "Use \"Browser ↗\" to open the profile in your normal browser.", pageLeft + pageWidth / 2, centerY + 8, TEXT);
+			drawStatus(graphics, "The browser didn't start", Ui.RED, error, "The profile still opens in your normal browser");
 			return;
 		}
 		MCEFApi.Initialization init = MCEFApi.initialize();
@@ -471,24 +530,47 @@ public class SkyCryptScreen extends Screen {
 		String detail = null;
 		if (browser != null) {
 			String player = playerFromUrl(PvBrowser.pendingUrl() != null ? PvBrowser.pendingUrl() : currentUrl);
-			message = player.isEmpty() ? "Loading SkyCrypt…" : "Loading " + player + "…";
+			message = player.isEmpty() ? "Loading SkyCrypt..." : "Loading " + player + "...";
 		} else {
 			float percent = init.getPercentage();
 			String progress = percent >= 0 ? String.format(" %.0f%%", percent) : "";
 			message = switch (init.getStage()) {
 				case DOWNLOADING -> "Downloading Chromium" + progress;
 				case EXTRACTING -> "Extracting Chromium" + progress;
-				case INSTALL, INITIALIZING, NOT_STARTED, DONE -> "Starting Chromium…";
+				case INSTALL, INITIALIZING, NOT_STARTED, DONE -> "Starting Chromium...";
 			};
 			if (init.getStage() == MCEFApi.Initialization.Stage.DOWNLOADING
 					|| init.getStage() == MCEFApi.Initialization.Stage.EXTRACTING) {
 				detail = "One-time setup (about 150 MB), only on the first launch.";
 			}
 		}
-		graphics.centeredText(font, message, pageLeft + pageWidth / 2, centerY - 4, TEXT);
-		if (detail != null) {
-			graphics.centeredText(font, detail, pageLeft + pageWidth / 2, centerY + 8, TEXT_DIM);
+		drawStatus(graphics, message, Ui.TEXT, detail);
+	}
+
+	// box in the middle of the page
+	private void drawStatus(GuiGraphicsExtractor graphics, String title, int colour, String... lines) {
+		int w = Ui.width(Ui.Face.HEAD, title);
+		int h = 88;
+		for (String line : lines) {
+			if (line != null) {
+				w = Math.max(w, Ui.width(Ui.Face.BODY, line));
+				h += 20;
+			}
 		}
+		w = w / 2 * 2 + 48;
+		float unit = bar.perUnit();
+		Ui.begin(graphics, pageLeft + (pageWidth - w * unit) / 2, pageTop + (pageHeight - h * unit) / 2, bar.scale);
+		Ui.box(0, 0, w, h, 8, Ui.PANEL);
+		Ui.icon("eye", w / 2 - 18, 12, 36);
+		Ui.textCentre(Ui.Face.HEAD, title, w / 2, 70, colour);
+		int y = 92;
+		for (String line : lines) {
+			if (line != null) {
+				Ui.textCentre(Ui.Face.BODY, line, w / 2, y, Ui.DIM);
+				y += 20;
+			}
+		}
+		Ui.end();
 	}
 
 	private int scale() {
@@ -497,6 +579,15 @@ public class SkyCryptScreen extends Screen {
 
 	private boolean isOverPage(double x, double y) {
 		return x >= pageLeft && x < pageLeft + pageWidth && y >= pageTop && y < pageTop + pageHeight;
+	}
+
+	private boolean isOverBar(double x, double y) {
+		return !PvConfig.simpleMode && x >= pageLeft && x < pageLeft + pageWidth && y >= barTop && y < pageTop;
+	}
+
+	// the find box and simple mode's x sit on top of the page
+	private boolean isOverOurs(double x, double y) {
+		return closeButton.isMouseOver(x, y) || findBox.isMouseOver(x, y);
 	}
 
 	private int pageX(double x) {
@@ -530,7 +621,7 @@ public class SkyCryptScreen extends Screen {
 
 	@Override
 	public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
-		if (browser != null && isOverPage(event.x(), event.y())) {
+		if (browser != null && isOverPage(event.x(), event.y()) && !isOverOurs(event.x(), event.y())) {
 			focusBrowser();
 			switch (event.button()) {
 				case GLFW.GLFW_MOUSE_BUTTON_4 -> goBack();
@@ -547,7 +638,7 @@ public class SkyCryptScreen extends Screen {
 			return true;
 		}
 		// click outside the panel to close
-		if (PvConfig.panelSize < 100 && event.y() >= (PvConfig.simpleMode ? 0 : BAR)) {
+		if (PvConfig.panelSize < 100 && !isOverBar(event.x(), event.y())) {
 			onClose();
 			return true;
 		}

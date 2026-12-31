@@ -35,6 +35,9 @@ loom {
 			if (project.hasProperty('testmode')) {
 				vmArg "-Dskycryptpv.selftest.mode=${project.property('testmode')}"
 			}
+			if (project.hasProperty('quitafter')) {
+				vmArg "-Dskycryptpv.selftest.quitafter=${project.property('quitafter')}"
+			}
 			if (project.hasProperty('busy')) {
 				vmArg "-Dskycryptpv.selftest.busy=true"
 			}

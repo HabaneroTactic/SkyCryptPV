@@ -1,0 +1,27 @@
+{
+ "providers": [
+  {
+   "type": "ttf",
+   "file": "skycrypt-pv:pixelify.ttf",
+   "size": 17.6,
+   "oversample": 2.5,
+   "shift": [
+    0,
+    0
+   ],
+   "skip": ""
+  },
+  {
+   "type": "reference",
+   "id": "minecraft:include/space"
+  },
+  {
+   "type": "reference",
+   "id": "minecraft:include/default"
+  },
+  {
+   "type": "reference",
+   "id": "minecraft:include/unifont"
+  }
+ ]
+}

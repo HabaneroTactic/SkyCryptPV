@@ -40,6 +40,7 @@ public class SkyCryptPV implements ClientModInitializer {
 					PvBrowser.start();
 				}
 			}
+			PvBrowser.runMainThreadTasks();
 			PvBrowser.tick();
 			if (!warmedUp && PvConfig.keepWarm && mc.player != null && PvBrowser.isReady()) {
 				warmedUp = true;
